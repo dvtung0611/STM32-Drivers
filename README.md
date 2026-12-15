@@ -1,4 +1,4 @@
-# STM32 Embedded Framework
+# STM32 Drivers
 
 <p align="center">
   <b>Modular Bare-Metal Firmware Framework for STM32 Microcontrollers</b>
@@ -11,7 +11,7 @@
 
 ---
 
-**STM32 Embedded Framework** is a modular bare-metal firmware framework for STM32 microcontrollers built from scratch using direct register-level programming—with no vendor HAL/LL libraries and no CMSIS device headers.
+**STM32 Drivers** is a modular bare-metal firmware framework for STM32 microcontrollers built from scratch using direct register-level programming—with no vendor HAL/LL libraries and no CMSIS device headers.
 
 The project focuses on mastering ARM Cortex-M architecture, STM32 peripheral internals, interrupt-driven driver state machines, bare-metal startup/linking, and reproducible Makefile-based toolchains.
 
@@ -58,7 +58,7 @@ The framework is organized into decoupled layers so hardware register definition
 
 ```mermaid
 flowchart TD
-    APP["Application & Test Suite<br/>(tests/main.c, tests/gpio, exti-and-nvic, spi, i2c)"]
+    APP["Application & Test Suite<br/>(app/src/main.c, tests/gpio, exti-and-nvic, spi, i2c, usart)"]
     BOARD["Board Support & Tooling<br/>(boards/stm32f407vg-disc1: board.mk, board.json, openocd.cfg | tools/generate_launch.py)"]
     PLATFORM["Platform & Freestanding Libc<br/>(platform/debug/itm, libc/tiny-string, core/syscalls _write -> ITM)"]
     DRIVERS["Bare-Metal Peripheral & CPU Drivers<br/>MCU: RCC, GPIO, EXTI, SPI, I2C, USART | CPU: NVIC"]
@@ -84,8 +84,8 @@ flowchart TD
    Supplies freestanding memory utilities (`memset`, `memcpy`) and routes standard `printf()` output over ARM CoreSight **ITM Stimulus Port 0 (SWO)** via `_write()`—enabling real-time debug logs without extra UART wiring.
 4. **Board & Build Automation Layer (`boards/`, `tools/`, `Makefile`)**:
    Separates board metadata (`board.mk`, `board.json`, `openocd.cfg`) from the build rules (`Makefile`) and auto-generates `.vscode/launch.json` and `.vscode/tasks.json` via `tools/generate_launch.py`.
-5. **Application & Verification Layer (`tests/`)**:
-   Contains hardware-tested examples covering GPIO, EXTI + NVIC interrupts, SPI Master communication, and I2C Master/Slave polling & interrupt communication.
+5. **Application & Verification Layer (`app/`, `tests/`)**:
+   Separates the active firmware application entry point (`app/src/main.c`, `app/inc/`) from hardware-tested examples covering GPIO, EXTI + NVIC interrupts, SPI Master communication, I2C Master/Slave polling & interrupt communication, and USART polling & interrupt communication.
 
 ---
 
@@ -93,7 +93,12 @@ flowchart TD
 ## 📁 Repository Structure
 
 ```text
-STM32-Embedded-Framework/
+STM32-Drivers/
+│
+├── app/
+│   ├── inc/                        # Application-level header files
+│   └── src/
+│       └── main.c                  # Active firmware entry point compiled by Makefile
 │
 ├── boards/
 │   └── stm32f407vg-disc1/
@@ -127,7 +132,7 @@ STM32-Embedded-Framework/
 │           │   ├── exti-driver.h   # EXTI trigger, SYSCFG mapping & pending flag APIs
 │           │   ├── spi-driver.h    # SPI polling & interrupt-driven driver APIs
 │           │   ├── i2c-driver.h    # I2C Master/Slave polling & interrupt driver APIs
-│           │   └── usart-driver.h  # USART/UART polling & configuration driver APIs
+│           │   └── usart-driver.h  # USART/UART polling & interrupt-driven driver APIs
 │           └── src/                # Driver implementations (.c)
 │
 ├── libc/
@@ -145,11 +150,11 @@ STM32-Embedded-Framework/
 │   └── stm32f407.svd               # SVD file for peripheral register inspection in Cortex-Debug
 │
 ├── tests/
-│   ├── main.c                      # Active firmware entry point compiled by Makefile
 │   ├── gpio/                       # LED toggle, onboard button, external LED/button tests
 │   ├── exti-and-nvic/              # External interrupt + NVIC priority test
 │   ├── spi/                        # SPI2 Master full-duplex, TX/RX, CMD & SSM tests
-│   └── i2c/                        # I2C1 Master/Slave polling & IT communication tests
+│   ├── i2c/                        # I2C1 Master/Slave polling & IT communication tests
+│   └── usart/                      # USART2 polling & interrupt TX/RX communication tests
 │
 ├── tools/
 │   └── generate_launch.py          # Generates .vscode/launch.json & tasks.json from board.json
@@ -218,8 +223,8 @@ Working through or extending this repository covers the following embedded syste
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/dvtung0611/STM32-Embedded-Framework.git
-   cd STM32-Embedded-Framework
+   git clone https://github.com/dvtung0611/STM32-Drivers.git
+   cd STM32-Drivers
    ```
 2. **Open the folder in VSCode**.
 3. **Update your ST-LINK serial number** (important if you use a different board):
@@ -270,7 +275,7 @@ If you only want the bare-metal drivers in an existing project:
 <a id="running-tests"></a>
 ## 🧪 Running the Test Examples
 
-By default, `Makefile` compiles [`tests/main.c`](tests/main.c) (currently configured as an I2C1 Slave interrupt-mode example). Additional standalone tests are organized by peripheral under `tests/`:
+By default, `Makefile` compiles [`app/src/main.c`](app/src/main.c) alongside `app/inc/`. Standalone peripheral verification examples are organized by peripheral under `tests/`:
 
 * **GPIO** (`tests/gpio/`):
   * `led-toggle.c` — Onboard LED toggling
@@ -290,8 +295,11 @@ By default, `Makefile` compiles [`tests/main.c`](tests/main.c) (currently config
   * `i2c1-master-transmitIT-testing.c` — I2C1 Master interrupt-driven transmit
   * `i2c1-master-receiveIT-testing.c` — I2C1 Master interrupt-driven receive
   * `i2c1-slave-mode-testing.c` / `i2c1-slave-mode-testing2.c` — I2C1 Slave interrupt-driven responder
+* **USART** (`tests/usart/`):
+  * `usart2_tx_testing.c` — USART2 button-triggered polling transmit
+  * `usart2_tx_rx_testing.c` — USART2 button-triggered interrupt-driven TX/RX
 
-To run any test file, copy its contents into `tests/main.c` (or point `SRC` in `Makefile` to that file) and rebuild.
+To run any test file, copy its contents into `app/src/main.c` (or point `SRC` in `Makefile` to that file) and rebuild.
 
 ---
 
@@ -460,11 +468,20 @@ USART_FunctionStatus_t USART_PeripheralControl(USART_RegDef_t *pUSARTx, uint8_t 
 USART_FunctionStatus_t USART_Init(USART_Handle_t *pUSART_Handle);
 USART_FunctionStatus_t USART_DeInit(USART_RegDef_t *pUSARTx);
 uint8_t USART_GetFlagStatus(USART_RegDef_t *pUSARTx, uint8_t FlagName);
+USART_FunctionStatus_t USART_ClearFlag(USART_RegDef_t *pUSARTx, uint8_t FlagName);
 ```
-* Blocking (polling) APIs & callback:
+* Blocking (polling) APIs:
 ```c
 USART_FunctionStatus_t USART_SendData(USART_Handle_t *pUSART_Handle, uint8_t *pTxBuffer, uint32_t DataLength);
 USART_FunctionStatus_t USART_ReceiveData(USART_Handle_t *pUSART_Handle, uint8_t *pRxBuffer, uint32_t DataLength);
+```
+* Non-blocking (interrupt) APIs, IRQ handler & callback:
+```c
+USART_FunctionStatus_t USART_SendDataIT(USART_Handle_t *pUSART_Handle, uint8_t *pTxBuffer, uint32_t DataLength);
+USART_FunctionStatus_t USART_ReceiveDataIT(USART_Handle_t *pUSART_Handle, uint8_t *pRxBuffer, uint32_t DataLength);
+USART_FunctionStatus_t USART_CloseTx(USART_Handle_t *pUSART_Handle);
+USART_FunctionStatus_t USART_CloseRx(USART_Handle_t *pUSART_Handle);
+USART_FunctionStatus_t USART_IRQHandling(USART_Handle_t *pUSART_Handle);
 void USART_AppEventCallBack(USART_Handle_t *pUSART_Handle, USART_AppState_t AppState);
 ```
 
@@ -486,7 +503,7 @@ The repository includes scaffolding for upcoming modules that are not implemente
 * `core/inc/*` & `core/src/{assert.c,system.c}` — Runtime assertions and system initialization
 * `platform/debug/{fault,log}` — HardFault decoder and structured logging
 * `platform/ringbuffer/` & `platform/utils/` — Lock-free ring buffer and shared utilities
-* Interrupt-driven USART communication (`USART_SendDataIT`, `USART_ReceiveDataIT`, `USART_IRQHandling`), 10-bit addressing in `i2c-driver.c`, and `EXTI_MODE_EVENT` in `exti-driver.c`
+* 10-bit addressing support in `i2c-driver.c`
 
 ---
 
