@@ -44,6 +44,7 @@ CFLAGS += -Idrivers/$(MCU_FAMILY)/cpu/inc
 CFLAGS += -Idrivers/$(MCU_FAMILY)/mcu/inc
 CFLAGS += -Ilibc/inc
 CFLAGS += -Iplatform/debug/inc
+CFLAGS += -Iapp/inc
 
 
 # Linker Flags
@@ -83,7 +84,7 @@ SRC = \
     $(wildcard drivers/$(MCU_FAMILY)/mcu/src/*.c) \
     $(wildcard libc/src/*.c) \
     $(wildcard platform/debug/src/*.c) \
-    $(wildcard tests/main.c)
+    $(wildcard app/src/*.c)
 
 
 # .o object files and .d header dependency files
