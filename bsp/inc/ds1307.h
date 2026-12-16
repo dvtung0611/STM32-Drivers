@@ -13,6 +13,15 @@
 #include "i2c-driver.h"
 #include "gpio-driver.h"
 
+/* Application macros */
+#define DS1307_I2C                  I2C1
+#define DS1307_I2C_GPIO_PORT        GPIOB
+#define DS1307_I2C_SDA_PIN          GPIO_PIN_7
+#define DS1307_I2C_SCL_PIN          GPIO_PIN_8
+#define DS1307_I2C_SPEED            I2C_SCL_SPEED_STANDARD_MODE
+#define DS1307_I2C_ADDR_MODE        I2C_ADDRESS_MODE_7BIT
+#define DS1307_I2C_PUPD             GPIO_PIN_PULLUP
+
 /* Register addresses */
 #define DS1307_ADDR_SECOND      0x00
 #define DS1307_ADDR_MINUTE      0x01
