@@ -44,6 +44,7 @@ CFLAGS += -Idrivers/$(MCU_FAMILY)/cpu/inc
 CFLAGS += -Idrivers/$(MCU_FAMILY)/mcu/inc
 CFLAGS += -Ilibc/inc
 CFLAGS += -Iplatform/debug/inc
+CFLAGS += -Ibsp/inc
 CFLAGS += -Iapp/inc
 
 
@@ -84,6 +85,7 @@ SRC = \
     $(wildcard drivers/$(MCU_FAMILY)/mcu/src/*.c) \
     $(wildcard libc/src/*.c) \
     $(wildcard platform/debug/src/*.c) \
+	$(wildcard bsp/src/*.c) \
     $(wildcard app/src/*.c)
 
 
