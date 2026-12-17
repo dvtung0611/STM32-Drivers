@@ -22,7 +22,7 @@
 #define LCD_I2C_SCL_PIN         GPIO_PIN_8                      /*!< GPIO pin assigned to I2C1_SCL (PB8, AF4) */
 #define LCD_I2C_SPEED           I2C_SCL_SPEED_STANDARD_MODE     /*!< I2C SCL clock speed (Standard mode: 100 kHz) */
 #define LCD_I2C_ADDR_MODE       I2C_ADDRESS_MODE_7BIT           /*!< 7-bit I2C slave addressing mode */
-#define LCD_I2C_PUPD            GPIO_PIN_PULLUP                 /*!< Internal pull-up configuration for SDA/SCL */
+#define LCD_I2C_PUPD            GPIO_PIN_NOPULL                 /*!< Disable internal pull-up (external 5V pull-up on HW-061) */
 
 
 /**
@@ -53,7 +53,17 @@
 #define LCD_CMD_DISPLAY_OFF     0x08    /*!< Display control: display OFF (D = 0), cursor OFF (C = 0), blink OFF */
 #define LCD_CMD_DISPLAY_ON      0x0C    /*!< Display control: display ON (D = 1), cursor OFF (C = 0), blink OFF */
 #define LCD_CMD_FUNC_SET_4BIT   0x28    /*!< Function set: 4-bit interface (DL = 0), 2 lines (N = 1), 5x8 font */
+#define LCD_CMD_SET_DDRAM_ADDR  0x80    /*!< Set DDRAM address command base (Bit 7 = 1 | 7-bit DDRAM address) */
 
+
+/**
+ * @LCD_DDRAM_LAYOUT
+ */
+#define LCD_DDRAM_ROW0_ADDR     0x00    /*!< DDRAM start address for row 0 (0x00..0x0F visible on 16x2 LCD) */
+#define LCD_DDRAM_ROW1_ADDR     0x40    /*!< DDRAM start address for row 1 (0x40..0x4F visible on 16x2 LCD) */
+
+#define LCD_MAX_COLS            16U     /*!< Number of visible character columns per row (0–15) */
+#define LCD_MAX_ROWS            2U      /*!< Number of display rows (0–1) */
 
 /* ====================================================== APIs ====================================================== */
 
@@ -107,11 +117,9 @@ void LCD_SendData(uint8_t data);
 /**
  * @brief Clear the entire LCD display and return the cursor to home (row 0, col 0)
  *
- * @details Sends LCD_CMD_CLEAR (0x01) to fill all DDRAM locations with space (0x20) and
- *          reset the DDRAM address counter to 0x00.
- *
- * @note HD44780 requires up to ~1.52 ms execution time after a Clear Display instruction
- *       before accepting subsequent commands or data.
+ * @details Sends LCD_CMD_CLEAR (0x01) to fill all DDRAM locations with space (0x20),
+ *          resets the DDRAM address counter to 0x00, and waits for the ~1.52 ms
+ *          execution window to complete.
  */
 void LCD_Clear(void);
 
@@ -119,13 +127,15 @@ void LCD_Clear(void);
 /**
  * @brief Position the LCD cursor at a specific row and column
  *
- * @param row Zero-based display row index (e.g. 0 for line 1, 1 for line 2).
- * @param col Zero-based character column index (e.g. 0–15 on a 16x2 LCD).
+ * @param row Zero-based display row index (0 .. LCD_MAX_ROWS - 1).
+ * @param col Zero-based character column index (0 .. LCD_MAX_COLS - 1).
  *
- * @details Computes the corresponding HD44780 DDRAM address and issues a Set DDRAM Address
- *          command (0x80 | addr).
+ * @details Validates row and column bounds against LCD_MAX_ROWS and LCD_MAX_COLS, maps
+ *          (row, col) to the corresponding HD44780 DDRAM address (0x00 + col for row 0,
+ *          0x40 + col for row 1), and sends the Set DDRAM Address command (0x80 | addr).
  *
- * @note Currently declared as a placeholder stub in lcd.c pending implementation.
+ * Refer to:
+ * - HD44780U Datasheet,        Display Data RAM (Figure 6) & Set DDRAM Address
  */
 void LCD_SetCursor(uint8_t row, uint8_t col);
 
@@ -133,9 +143,10 @@ void LCD_SetCursor(uint8_t row, uint8_t col);
 /**
  * @brief Print a null-terminated ASCII string on the LCD starting at the current cursor position
  *
- * @param str Pointer to a null-terminated character string.
+ * @param str Pointer to a null-terminated character string (ignored safely if NULL).
  *
- * @note Prototype reserved for string rendering helper (pending implementation in lcd.c).
+ * @details Sends each character sequentially via LCD_SendData(); the HD44780 address counter
+ *          automatically increments after each byte according to LCD_CMD_ENTRY_MODE (I/D = 1).
  */
 void LCD_PrintString(const char *str);
 
@@ -143,10 +154,11 @@ void LCD_PrintString(const char *str);
 /**
  * @brief Print a 2-digit decimal number (00–99) with leading-zero padding on the LCD
  *
- * @param val Unsigned value in the range 0–99 (e.g. RTC hours, minutes, seconds, date, month, year).
+ * @param value Unsigned integer in the range 0–99 (values > 99 are ignored).
  *
- * @note Prototype reserved for two-digit numeric formatting helper (pending implementation in lcd.c).
+ * @details Converts the tens and units digits to ASCII ('0' + digit) and writes both bytes
+ *          sequentially at the current cursor position via LCD_SendData().
  */
-void LCD_Print2Digits(uint8_t val);
+void LCD_Print2Digits(uint8_t value);
 
 #endif /* INC_LCD_H_ */
