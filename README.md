@@ -58,16 +58,19 @@ The framework is organized into decoupled layers so hardware register definition
 
 ```mermaid
 flowchart TD
-    APP["Application & Test Suite<br/>(app/src/main.c, tests/gpio, exti-and-nvic, spi, i2c, usart)"]
+    APP["Application & Test Suite<br/>(app/src/main.c, tests/gpio, exti-and-nvic, spi, i2c, usart, rtc-lcd)"]
+    BSP["External Device BSP Drivers<br/>(bsp: DS1307 I2C RTC, HD44780 16x2 I2C LCD via PCF8574)"]
     BOARD["Board Support & Tooling<br/>(boards/stm32f407vg-disc1: board.mk, board.json, openocd.cfg | tools/generate_launch.py)"]
     PLATFORM["Platform & Freestanding Libc<br/>(platform/debug/itm, libc/tiny-string, core/syscalls _write -> ITM)"]
     DRIVERS["Bare-Metal Peripheral & CPU Drivers<br/>MCU: RCC, GPIO, EXTI, SPI, I2C, USART | CPU: NVIC"]
     CORE["Core Startup, Linker & Register Map<br/>(startup-stm32f407vg.c, stm32f407vg.ld, stm32f407xx.h)"]
     HW["STM32F407VG Hardware<br/>(ARM Cortex-M4 NVIC/ITM + AHB1/APB1/APB2 Peripherals)"]
 
+    APP --> BSP
     APP --> DRIVERS
     APP --> PLATFORM
     APP --> BOARD
+    BSP --> DRIVERS
     PLATFORM --> CORE
     DRIVERS --> CORE
     BOARD --> CORE
@@ -80,12 +83,14 @@ flowchart TD
    Defines the Flash/SRAM memory layout via a custom linker script, implements the complete vector table and `Reset_Handler` (`.data` copy + `.bss` zero-initialization), and maps hardware registers directly using volatile C structs (`GPIO_RegDef_t`, `RCC_RegDef_t`, `EXTI_RegDef_t`, `SYSCFG_RegDef_t`, `SPI_RegDef_t`, `I2C_RegDef_t`, `USART_RegDef_t`, `NVIC_RegDef_t`).
 2. **CPU & MCU Driver Layer (`drivers/stm32f407/`)**:
    Provides reusable, Doxygen-documented drivers for Cortex-M4 `NVIC` and STM32F407 `RCC`, `GPIO`, `EXTI`, `SPI`, `I2C`, and `USART` peripherals, supporting blocking (polling) and non-blocking (interrupt + callback) workflows with strict upfront parameter validation.
-3. **Platform & C Runtime Layer (`libc/`, `platform/`, `core/src/syscalls.c`)**:
+3. **External Device BSP Layer (`bsp/`)**:
+   Implements external hardware module drivers built directly on top of the bare-metal `GPIO` and `I2C` drivers—including the **DS1307** Real-Time Clock (`ds1307.h`/`.c`) and the **HD44780U** 16×2 character LCD driven via a **PCF8574** I2C 8-bit I/O expander (`lcd.h`/`.c`).
+4. **Platform & C Runtime Layer (`libc/`, `platform/`, `core/src/syscalls.c`)**:
    Supplies freestanding memory utilities (`memset`, `memcpy`) and routes standard `printf()` output over ARM CoreSight **ITM Stimulus Port 0 (SWO)** via `_write()`—enabling real-time debug logs without extra UART wiring.
-4. **Board & Build Automation Layer (`boards/`, `tools/`, `Makefile`)**:
+5. **Board & Build Automation Layer (`boards/`, `tools/`, `Makefile`)**:
    Separates board metadata (`board.mk`, `board.json`, `openocd.cfg`) from the build rules (`Makefile`) and auto-generates `.vscode/launch.json` and `.vscode/tasks.json` via `tools/generate_launch.py`.
-5. **Application & Verification Layer (`app/`, `tests/`)**:
-   Separates the active firmware application entry point (`app/src/main.c`, `app/inc/`) from hardware-tested examples covering GPIO, EXTI + NVIC interrupts, SPI Master communication, I2C Master/Slave polling & interrupt communication, and USART polling & interrupt communication.
+6. **Application & Verification Layer (`app/`, `tests/`)**:
+   Separates the active firmware application entry point (`app/src/main.c`, `app/inc/`) from hardware-tested examples covering GPIO, EXTI + NVIC interrupts, SPI Master communication, I2C Master/Slave polling & interrupt communication, USART polling & interrupt communication, and DS1307 RTC + 16×2 I2C LCD display.
 
 ---
 
@@ -107,6 +112,14 @@ STM32-Drivers/
 │       ├── openocd.cfg             # OpenOCD interface & target script
 │       └── inc/ & src/             # Reserved for board-level init/pin-map/clock configs
 │
+├── bsp/
+│   ├── inc/
+│   │   ├── ds1307.h                # DS1307 I2C RTC register map, calendar/time structs & APIs
+│   │   └── lcd.h                   # HD44780 16x2 I2C LCD (PCF8574) commands, DDRAM map & APIs
+│   └── src/
+│       ├── ds1307.c                # DS1307 BCD time/date driver implementation
+│       └── lcd.c                   # HD44780 4-bit I2C LCD driver implementation
+│
 ├── config/                         # Reserved for framework/MCU configuration headers
 │
 ├── core/
@@ -117,7 +130,7 @@ STM32-Drivers/
 │       ├── linker/stm32f407vg.ld   # Linker script (1 MB Flash @ 0x08000000, 128 KB SRAM @ 0x20000000)
 │       └── startup/startup-stm32f407vg.c # Vector table (weak IRQ aliases) & Reset_Handler
 │
-├── docs/                           # Reference manuals, datasheets, schematics, Cortex-M guides
+├── docs/                           # Reference manuals, MCU/device datasheets (DS1307, HD44780, PCF8574), schematics
 │
 ├── drivers/
 │   └── stm32f407/
@@ -154,7 +167,8 @@ STM32-Drivers/
 │   ├── exti-and-nvic/              # External interrupt + NVIC priority test
 │   ├── spi/                        # SPI2 Master full-duplex, TX/RX, CMD & SSM tests
 │   ├── i2c/                        # I2C1 Master/Slave polling & IT communication tests
-│   └── usart/                      # USART2 polling & interrupt TX/RX communication tests
+│   ├── usart/                      # USART2 polling & interrupt TX/RX communication tests
+│   └── rtc-lcd/                    # DS1307 RTC & HD44780 16x2 I2C LCD periodic SysTick tests
 │
 ├── tools/
 │   └── generate_launch.py          # Generates .vscode/launch.json & tasks.json from board.json
@@ -192,10 +206,14 @@ Working through or extending this repository covers the following embedded syste
 ### 5. Serial Protocol Drivers (`SPI`, `I2C` & `USART`)
 * **SPI**: Full-duplex, half-duplex, and simplex-RX modes; 8-bit/16-bit data frames (alignment-safe byte assembly); `CPOL`/`CPHA`; hardware vs. software slave management (`SSM`/`SSI`/`SSOE`); dummy frame generation during RX; polling transfers and an interrupt-driven state machine (`SPI_TransmitIT`, `SPI_ReceiveIT`, `SPI_TransmitReceiveIT`, `SPI_FinalProcess`) with `OVR` error handling.
 * **I2C**: Standard mode (100 kHz) and Fast mode (200/400 kHz with `2` and `16/9` duty cycles); automatic `CR2.FREQ`, `CCR`, and `TRISE` calculation and hardware range verification from `PCLK1`; 7-bit/dual addressing; repeated START (`Sr`); Master polling sequences for **1-byte**, **2-byte (`POS` bit)**, and **N-byte (`BTF`)** reception per RM0090; plus interrupt-driven **Master** and **Slave** state machines (`EV` and `ER` IRQ handlers + `__weak` application callbacks).
-* **USART / UART**: Supports `USART1`, `USART2`, `USART3`, `UART4`, `UART5`, and `USART6` (enforcing hardware constraints on `UART4`/`UART5` for fractional stop bits and `CTS`/`RTS` flow control); pure 32-bit fractional baud-rate calculation (`USART_BRR`) for both `16x` and `8x` (`OVER8`) oversampling derived dynamically from `PCLK1`/`PCLK2` without 64-bit software division; configurable word length (`8-bit`/`9-bit`), parity (`None`/`Even`/`Odd`), stop bits (`0.5`, `1`, `1.5`, `2`), hardware flow control (`CTS`/`RTS`), and alignment-safe blocking `USART_SendData` / `USART_ReceiveData` transfers.
+* **USART / UART**: Supports `USART1`, `USART2`, `USART3`, `UART4`, `UART5`, and `USART6` (enforcing hardware constraints on `UART4`/`UART5` for fractional stop bits and `CTS`/`RTS` flow control); pure 32-bit fractional baud-rate calculation (`USART_BRR`) for both `16x` and `8x` (`OVER8`) oversampling derived dynamically from `PCLK1`/`PCLK2` without 64-bit software division; configurable word length (`8-bit`/`9-bit`), parity (`None`/`Even`/`Odd`), stop bits (`0.5`, `1`, `1.5`, `2`), hardware flow control (`CTS`/`RTS`), blocking `USART_SendData` / `USART_ReceiveData` transfers, and interrupt-driven `USART_SendDataIT` / `USART_ReceiveDataIT` transfers with coalesced `SR -> DR` error handling inside `USART_IRQHandling`.
 
-### 6. SWO / ITM Real-Time Debugging
-* Implementing `ITM_SendChar()` writing to `ITM_STIM0` (`0xE0000000`) when `ITM_TER` (`0xE0000E00`) bit 0 is enabled.
+### 6. External I2C Device Drivers (`BSP`: `DS1307` & `HD44780` + `PCF8574`)
+* **DS1307 Real-Time Clock**: Communicating over `I2C1` (`100 kHz` Standard mode, 7-bit slave address `0x68`, 5V-tolerant `Open-Drain` pins with external pull-ups) using atomic repeated-START register pointer reads; enabling and verifying the `32.768 kHz` oscillator via the Clock Halt (`CH`, bit 7) flag; packed BCD-to-binary conversion; and 12-hour (`AM`/`PM`) vs. 24-hour timekeeping.
+* **HD44780U 16×2 LCD via PCF8574 I/O Expander**: Driving an 11-pin parallel character LCD over two I2C lines (`0x27`) in 4-bit mode by packing upper/lower data nibbles (`P7..P4` → `DB7..DB4`) alongside `RS`, `R/W`, `EN`, and Backlight (`BL`) control bits (`P0..P3`); performing the `0x30 × 3 → 0x20` 4-bit initialization handshake; latching nibbles on `EN` falling edges (`1 → 0`); and mapping `(row, col)` coordinates onto non-contiguous 2-line DDRAM addresses (`0x00` and `0x40`).
+
+### 7. SWO / ITM Real-Time Debugging
+* Implementing `ITM_SendChar()` writing to `ITM_STIM0` (`0xE0000000`) when global `ITM_TCR.ITMENA` and `ITM_TER` (`0xE0000E00`) bit 0 are enabled.
 * Retargeting newlib's `_write()` in `core/src/syscalls.c` so standard `printf()` prints directly to the **ITM Console** inside VSCode Cortex-Debug over SWD/SWO.
 
 ---
@@ -298,6 +316,9 @@ By default, `Makefile` compiles [`app/src/main.c`](app/src/main.c) alongside `ap
 * **USART** (`tests/usart/`):
   * `usart2_tx_testing.c` — USART2 button-triggered polling transmit
   * `usart2_tx_rx_testing.c` — USART2 button-triggered interrupt-driven TX/RX
+* **RTC & LCD (BSP)** (`tests/rtc-lcd/`):
+  * `test-rtc.c` — DS1307 RTC periodic 1 Hz SysTick readout over SWO (`printf`)
+  * `test-rtc-lcd.c` — DS1307 RTC real-time calendar & clock display on 16×2 I2C LCD via 1 Hz SysTick
 
 To run any test file, copy its contents into `app/src/main.c` (or point `SRC` in `Makefile` to that file) and rebuild.
 
@@ -373,22 +394,22 @@ uint32_t RCC_GetI2CClockFreq(void);
 #### GPIO (`gpio-driver.h`)
 * Clock, init & de-init:
 ```c
-void GPIO_PeripheralClockControl(GPIO_RegDef_t *pGPIOx, uint8_t EN_or_DI);
-void GPIO_Init(GPIO_Handle_t *pGPIO_Handle);
-void GPIO_DeInit(GPIO_RegDef_t *pGPIOx);
+GPIO_FunctionStatus_t GPIO_PeripheralClockControl(GPIO_RegDef_t *pGPIOx, uint8_t EN_or_DI);
+GPIO_FunctionStatus_t GPIO_Init(GPIO_Handle_t *pGPIO_Handle);
+GPIO_FunctionStatus_t GPIO_DeInit(GPIO_RegDef_t *pGPIOx);
 ```
 * Pin & port I/O:
 ```c
 uint8_t GPIO_ReadFrom_InputPin(GPIO_RegDef_t const *pGPIOx, GPIO_Pin_t PinNumber);
 uint16_t GPIO_ReadFrom_InputPort(GPIO_RegDef_t const *pGPIOx);
-void GPIO_WriteTo_OutputPin(GPIO_RegDef_t *pGPIOx, GPIO_Pin_t PinNumber, uint8_t Value);
-void GPIO_WriteTo_OutputPort(GPIO_RegDef_t *pGPIOx, uint16_t Value);
-void GPIO_Toggle_OutputPin(GPIO_RegDef_t *pGPIOx, GPIO_Pin_t PinNumber);
+GPIO_FunctionStatus_t GPIO_WriteTo_OutputPin(GPIO_RegDef_t *pGPIOx, GPIO_Pin_t PinNumber, uint8_t Value);
+GPIO_FunctionStatus_t GPIO_WriteTo_OutputPort(GPIO_RegDef_t *pGPIOx, uint16_t Value);
+GPIO_FunctionStatus_t GPIO_Toggle_OutputPin(GPIO_RegDef_t *pGPIOx, GPIO_Pin_t PinNumber);
 ```
 * Pin lock & port code mapping:
 ```c
-void GPIO_LockPinConfig(GPIO_RegDef_t *pGPIOx, GPIO_Pin_t PinNumber);
-GPIO_PortCode_t GPIO_GetPortCode(GPIO_RegDef_t *pGPIOx);
+GPIO_FunctionStatus_t GPIO_LockPinConfig(GPIO_RegDef_t *pGPIOx, GPIO_Pin_t PinNumber);
+GPIO_PortCode_t GPIO_GetPortCode(const GPIO_RegDef_t *pGPIOx);
 ```
 
 #### EXTI (`exti-driver.h`)
@@ -402,13 +423,13 @@ uint8_t EXTI_GetPending(EXTI_LineNumber_t LineNumber);
 #### SPI (`spi-driver.h`)
 * Clock, init, status & control:
 ```c
-void SPI_PeripheralClockControl(SPI_RegDef_t *pSPIx, uint8_t EN_or_DI);
+SPI_FunctionStatus_t SPI_PeripheralClockControl(SPI_RegDef_t *pSPIx, uint8_t EN_or_DI);
 SPI_FunctionStatus_t SPI_Init(SPI_Handle_t *pSPI_Handle);
-void SPI_DeInit(SPI_RegDef_t *pSPIx);
+SPI_FunctionStatus_t SPI_DeInit(SPI_RegDef_t *pSPIx);
 uint8_t SPI_GetFlagStatus(SPI_RegDef_t *pSPIx, uint8_t FlagName);
-void SPI_PeripheralControl(SPI_RegDef_t *pSPIx, uint8_t EN_or_DI);
-void SPI_SSIConfig(SPI_RegDef_t *pSPIx, uint8_t SE_or_CL);
-void SPI_SSOEConfig(SPI_RegDef_t *pSPIx, uint8_t SE_or_CL);
+SPI_FunctionStatus_t SPI_PeripheralControl(SPI_RegDef_t *pSPIx, uint8_t EN_or_DI);
+SPI_FunctionStatus_t SPI_SSIConfig(SPI_RegDef_t *pSPIx, uint8_t SE_or_CL);
+SPI_FunctionStatus_t SPI_SSOEConfig(SPI_RegDef_t *pSPIx, uint8_t SE_or_CL);
 ```
 * Blocking (polling) APIs:
 ```c
@@ -422,7 +443,7 @@ SPI_FunctionStatus_t SPI_TransmitIT(SPI_Handle_t *pSPI_Handle, uint8_t *pTxBuffe
 SPI_FunctionStatus_t SPI_ReceiveIT(SPI_Handle_t *pSPI_Handle, uint8_t *pRxBuffer, uint32_t RxLength);
 SPI_FunctionStatus_t SPI_TransmitReceiveIT(SPI_Handle_t *pSPI_Handle, uint8_t *pTxBuffer, uint32_t TxLength, uint8_t *pRxBuffer, uint32_t RxLength);
 SPI_FunctionStatus_t SPI_FinalProcess(SPI_Handle_t *pSPI_Handle);
-void SPI_IRQHandling(SPI_Handle_t *pSPI_Handle);
+SPI_FunctionStatus_t SPI_IRQHandling(SPI_Handle_t *pSPI_Handle);
 void SPI_ApplicationEventCallBack(SPI_Handle_t *pSPI_Handle, SPI_AppEvent_t SPI_AppEventFlag);
 ```
 
@@ -437,8 +458,8 @@ uint8_t I2C_GetFlagStatus(I2C_RegDef_t *pI2Cx, uint32_t FlagName);
 I2C_FunctionStatus_t I2C_ACKConfig(I2C_RegDef_t *pI2Cx, uint8_t EN_or_DI);
 I2C_FunctionStatus_t I2C_POSConfig(I2C_RegDef_t *pI2Cx, uint8_t EN_or_DI);
 uint8_t I2C_IsBusy(I2C_RegDef_t *pI2Cx);
-void I2C_GeneratStartCondition(I2C_RegDef_t *pI2Cx);
-void I2C_GenerateStopCondition(I2C_RegDef_t *pI2Cx);
+I2C_FunctionStatus_t I2C_GeneratStartCondition(I2C_RegDef_t *pI2Cx);
+I2C_FunctionStatus_t I2C_GenerateStopCondition(I2C_RegDef_t *pI2Cx);
 ```
 * Master polling APIs:
 ```c
@@ -449,15 +470,15 @@ I2C_FunctionStatus_t I2C_MasterReceiveData(I2C_Handle_t *pI2C_Handle, uint8_t *p
 ```c
 I2C_FunctionStatus_t I2C_MasterSendDataIT(I2C_Handle_t *pI2C_Handle, uint8_t *pTxBuffer, uint32_t DataLength, uint16_t SlaveAddress, I2C_SR_t Sr);
 I2C_FunctionStatus_t I2C_MasterReceiveDataIT(I2C_Handle_t *pI2C_Handle, uint8_t *pRxBuffer, uint32_t DataLength, uint16_t SlaveAddress, I2C_SR_t Sr);
-void I2C_EV_IRQHandling(I2C_Handle_t *pI2C_Handle);
-void I2C_ER_IRQHandling(I2C_Handle_t *pI2C_Handle);
+I2C_FunctionStatus_t I2C_EV_IRQHandling(I2C_Handle_t *pI2C_Handle);
+I2C_FunctionStatus_t I2C_ER_IRQHandling(I2C_Handle_t *pI2C_Handle);
 void I2C_AppEventCallBack(I2C_Handle_t *pI2C_Handle, I2C_AppState_t AppState);
 void I2C_AppErrorCallBack(I2C_Handle_t *pI2C_Handle, I2C_AppState_t AppState);
-void I2C_CloseTx(I2C_Handle_t *pI2C_Handle);
-void I2C_CloseRx(I2C_Handle_t *pI2C_Handle);
-void I2C_SlaveSendData(I2C_Handle_t *pI2C_Handle, uint8_t *pTxBuffer);
-void I2C_SlaveReceiveData(I2C_Handle_t *pI2C_Handle, uint8_t *pRxBuffer);
-void I2C_ActiveSlaveModeInterrupt(I2C_RegDef_t *pI2Cx, uint8_t EN_or_DI);
+I2C_FunctionStatus_t I2C_CloseTx(I2C_Handle_t *pI2C_Handle);
+I2C_FunctionStatus_t I2C_CloseRx(I2C_Handle_t *pI2C_Handle);
+I2C_FunctionStatus_t I2C_SlaveSendData(I2C_Handle_t *pI2C_Handle, uint8_t *pTxBuffer);
+I2C_FunctionStatus_t I2C_SlaveReceiveData(I2C_Handle_t *pI2C_Handle, uint8_t *pRxBuffer);
+I2C_FunctionStatus_t I2C_ActiveSlaveModeInterrupt(I2C_RegDef_t *pI2Cx, uint8_t EN_or_DI);
 ```
 
 #### USART (`usart-driver.h`)
@@ -489,8 +510,30 @@ void USART_AppEventCallBack(USART_Handle_t *pUSART_Handle, USART_AppState_t AppS
 
 #### NVIC (`nvic-driver.h`)
 ```c
-void NVIC_IRQ_InterruptConfig(IRQNumber_t IRQNumber, uint8_t EN_or_DI);
-void NVIC_IRQ_PriorityConfig(IRQNumber_t IRQNumber, NVIC_PriorityLevel IRQPriority);
+NVIC_FunctionStatus_t NVIC_IRQ_InterruptConfig(IRQNumber_t IRQNumber, uint8_t EN_or_DI);
+NVIC_FunctionStatus_t NVIC_IRQ_PriorityConfig(IRQNumber_t IRQNumber, NVIC_PriorityLevel IRQPriority);
+```
+
+### BSP Device Drivers (`bsp/inc/`)
+
+#### DS1307 RTC (`ds1307.h`)
+```c
+uint8_t DS1307_Init(void);
+void DS1307_SetTime(RTC_Time_t *pRTC_Time);
+void DS1307_GetTime(RTC_Time_t *pRTC_Time);
+void DS1307_SetDate(RTC_Date_t *pRTC_Date);
+void DS1307_GetDate(RTC_Date_t *pRTC_Date);
+```
+
+#### HD44780 16×2 I2C LCD (`lcd.h`)
+```c
+void LCD_Init(void);
+void LCD_SendCommand(uint8_t cmd);
+void LCD_SendData(uint8_t data);
+void LCD_Clear(void);
+void LCD_SetCursor(uint8_t row, uint8_t col);
+void LCD_PrintString(const char *str);
+void LCD_Print2Digits(uint8_t value);
 ```
 
 ---
