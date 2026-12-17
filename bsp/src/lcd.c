@@ -79,7 +79,7 @@ static void LCD_I2C_Pin_Config(void)
     memset(&SDA_Pin, 0, sizeof(SDA_Pin));
     memset(&SCL_Pin, 0, sizeof(SCL_Pin));
 
-    // Configure I2C SDA pin (AF4, Open-Drain with pull-up)
+    // Configure I2C SDA pin (AF4, Open-Drain)
     SDA_Pin.pGPIOx = LCD_I2C_GPIO_PORT;
     SDA_Pin.GPIO_PinConfig.GPIO_PinNumber = LCD_I2C_SDA_PIN;
     SDA_Pin.GPIO_PinConfig.GPIO_PinMode = GPIO_PIN_MODE_ALTFN;
@@ -87,7 +87,7 @@ static void LCD_I2C_Pin_Config(void)
     SDA_Pin.GPIO_PinConfig.GPIO_PinOutputType = GPIO_PIN_OTYPE_OPENDRAIN;
     SDA_Pin.GPIO_PinConfig.GPIO_PinPuPdControl = LCD_I2C_PUPD;
 
-    // Configure I2C SCL pin (AF4, Open-Drain with pull-up)
+    // Configure I2C SCL pin (AF4, Open-Drain)
     SCL_Pin.pGPIOx = LCD_I2C_GPIO_PORT;
     SCL_Pin.GPIO_PinConfig.GPIO_PinNumber = LCD_I2C_SCL_PIN;
     SCL_Pin.GPIO_PinConfig.GPIO_PinMode = GPIO_PIN_MODE_ALTFN;
@@ -182,18 +182,56 @@ static void LCD_SendNibble(uint8_t nibble)
 
 
 /**
- * @brief Clear display contents and reset cursor to home position (DDRAM = 0x00)
+ * @brief Clear display contents, reset cursor to home (DDRAM = 0x00), and wait >1.52 ms
  */
 void LCD_Clear(void)
 {
     LCD_SendCommand(LCD_CMD_CLEAR);
+    delay(); // Wait for HD44780 Clear Display execution time (~1.52 ms max)
 }
 
 
 /**
- * @brief Position the LCD cursor at the given row and column (placeholder — not yet implemented)
+ * @brief Position the LCD cursor at the specified 0-based (row, col) coordinate
  */
 void LCD_SetCursor(uint8_t row, uint8_t col)
 {
-    // TODO: Map (row, col) to HD44780 DDRAM offset and send Set DDRAM Address command (0x80 | offset)
+    // Guard against out-of-range row or column indices
+    if (row >= LCD_MAX_ROWS || col >= LCD_MAX_COLS)
+        return;
+    
+    // Compute 2-line DDRAM address (Row 0: 0x00 + col, Row 1: 0x40 + col)
+    uint8_t ddram_addr = (row == 0 ? LCD_DDRAM_ROW0_ADDR : LCD_DDRAM_ROW1_ADDR) + col;
+
+    LCD_SendCommand(LCD_CMD_SET_DDRAM_ADDR | ddram_addr);
+}
+
+
+/**
+ * @brief Print a null-terminated ASCII string starting at the current cursor position
+ */
+void LCD_PrintString(const char *str)
+{
+    if (str == NULL)
+        return;
+    
+    // Write each character sequentially; HD44780 auto-increments AC after each write
+    while (*str != '\0')
+    {
+        LCD_SendData(*str);
+        str++;
+    }
+}
+
+
+/**
+ * @brief Print a two-digit decimal value (00–99) as two ASCII characters
+ */
+void LCD_Print2Digits(uint8_t value)
+{
+    if (value > 99)
+        return;
+    
+    LCD_SendData((value / 10) + '0'); // Tens digit in ASCII
+    LCD_SendData((value % 10) + '0'); // Units digit in ASCII
 }
