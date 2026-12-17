@@ -24,7 +24,7 @@
 #define DS1307_I2C_SCL_PIN          GPIO_PIN_8                      /*!< GPIO pin assigned to I2C1_SCL (PB8, AF4) */
 #define DS1307_I2C_SPEED            I2C_SCL_SPEED_STANDARD_MODE     /*!< I2C SCL clock speed (Standard mode: 100 kHz) */
 #define DS1307_I2C_ADDR_MODE        I2C_ADDRESS_MODE_7BIT           /*!< 7-bit I2C slave addressing mode */
-#define DS1307_I2C_PUPD             GPIO_PIN_PULLUP                 /*!< Internal pull-up configuration for SDA/SCL */
+#define DS1307_I2C_PUPD             GPIO_PIN_NOPULL                 /*!< Disable internal pull-up (external 5V pull-up on module) */
 
 
 /**
@@ -61,25 +61,25 @@
 #define TUESDAY                     3       /*!< Day of week: Tuesday (3) */
 #define WEDNESDAY                   4       /*!< Day of week: Wednesday (4) */
 #define THURSDAY                    5       /*!< Day of week: Thursday (5) */
-#define FIRDAY                      6       /*!< Day of week: Friday (6) */
+#define FRIDAY                      6       /*!< Day of week: Friday (6) */
 #define SATURDAY                    7       /*!< Day of week: Saturday (7) */
 
 
 /**
- * @brief Convert a numeric day-of-week value (1–7) to its uppercase name string
+ * @brief Convert a numeric day-of-week value (1–7) to its 3-letter uppercase abbreviation
  *
  * @param x Day-of-week code (1 = SUNDAY .. 7 = SATURDAY) | @DS1307_DAY_OF_WEEK
  *
- * @return Constant string literal representing the day name, or "UNKNOWN" if out of range
+ * @return 3-character string literal ("SUN".."SAT"), or "???" if out of range
  */
 #define GET_DAY(x) ( \
-    ((x) == 1) ? "SUNDAY"    : \
-    ((x) == 2) ? "MONDAY"    : \
-    ((x) == 3) ? "TUESDAY"   : \
-    ((x) == 4) ? "WEDNESDAY" : \
-    ((x) == 5) ? "THURSDAY"  : \
-    ((x) == 6) ? "FRIDAY"    : \
-    ((x) == 7) ? "SATURDAY"  : "UNKNOWN" \
+    ((x) == 1) ? "SUN" : \
+    ((x) == 2) ? "MON" : \
+    ((x) == 3) ? "TUE" : \
+    ((x) == 4) ? "WED" : \
+    ((x) == 5) ? "THU" : \
+    ((x) == 6) ? "FRI" : \
+    ((x) == 7) ? "SAT" : "???" \
 )
 
 
