@@ -1,47 +1,52 @@
 /**
- * File name: 001_led_toggle.c
+ * File name: led-toggle.c
  *
  * Created on: 22/04/2026
  * Author: Van Tung Dinh
  */
 
-#include <stdio.h>
 #include <stdint.h>
+#include "tiny-string.h"
 #include "stm32f407xx.h"
-
+#include "gpio-driver.h"
 
 void delay_function(void);
 
 
+/**
+ * @brief Toggle onboard blue user LED LD6 (PD15) on STM32F407VG-DISC1 in a polling loop
+ */
 int main(void)
 {
-	GPIO_Handle_t gpio_led;
+    GPIO_Handle_t gpio_led;
+    memset(&gpio_led, 0, sizeof(gpio_led));
 
-	// 1. Configure LD4 on board STM32F407-DISC1
-	gpio_led.pGPIOx = GPIOD;
-	gpio_led.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_NO_15;
-	gpio_led.GPIO_PinConfig.GPIO_PinMode = GPIO_PIN_MODE_OUTPUT;
-	gpio_led.GPIO_PinConfig.GPIO_PinOutputSpeed = GPIO_PIN_SPEED_HIGH;
-	gpio_led.GPIO_PinConfig.GPIO_PinOutputType = GPIO_PIN_OTYPE_PUSHPULL;
-	gpio_led.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_NO_PUPD;
+    // 1. Configure onboard LED LD6 (PD15) as Push-Pull output
+    gpio_led.pGPIOx = GPIOD;
+    gpio_led.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_15;
+    gpio_led.GPIO_PinConfig.GPIO_PinMode = GPIO_PIN_MODE_OUTPUT;
+    gpio_led.GPIO_PinConfig.GPIO_PinOutputSpeed = GPIO_PIN_SPEED_HIGH;
+    gpio_led.GPIO_PinConfig.GPIO_PinOutputType = GPIO_PIN_OTYPE_PUSHPULL;
+    gpio_led.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_NOPULL;
 
-	// 2. Enable clock peripheral
-	GPIO_PeriClock_Control(GPIOD, ENABLE);
+    // 2. Initialize GPIOD pin 15 (clock is enabled automatically inside GPIO_Init)
+    GPIO_Init(&gpio_led);
 
-	// 3. Init LD4 (GPIO Init)
-	GPIO_Init(&gpio_led);
+    // 3. Periodically toggle LED state
+    while (1)
+    {
+        GPIO_Toggle_OutputPin(GPIOD, GPIO_PIN_15);
+        delay_function();
+    }
 
-	// 4. LED toggle
-	while (1)
-	{
-		GPIO_Toggle_OutputPin(GPIOD, GPIO_PIN_NO_15);
-		delay_function();
-	}
-
-	return 0;
+    return 0;
 }
 
+
+/**
+ * @brief Simple software busy-wait delay
+ */
 void delay_function(void)
 {
-	for (uint32_t i = 0; i < 100000; i += 1);
+    for (volatile uint32_t i = 0; i < 100000; i += 1);
 }
