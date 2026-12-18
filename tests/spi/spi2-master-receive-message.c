@@ -1,6 +1,12 @@
+/**
+ * File name: spi2-master-receive-message.c
+ *
+ * Created on: 16/05/2026
+ * Author: Van Tung Dinh
+ */
+
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include "tiny-string.h"
 #include "stm32f407xx.h"
 #include "nvic-driver.h"
@@ -8,17 +14,17 @@
 #include "gpio-driver.h"
 #include "spi-driver.h"
 
-#define MAX_LEN 2000
+#define MAX_LEN 2000U
 
 void Configure_GPIOB_for_SPI2(void);
 void Configure_GPIOD_for_Interrupt(void);
 void Configure_SPI2(void);
 void Configure_SPI2_for_Interrupt(void);
 
-
-uint8_t data_available = 0;
-uint8_t stop_reception = 0;
-uint32_t data_len = 0;
+__IO uint8_t data_available = 0;
+__IO uint8_t stop_reception = 0;
+__IO uint32_t data_len = 0;
+__IO uint32_t count = 0;
 
 char read_byte;
 char receive_data[MAX_LEN];
@@ -27,18 +33,19 @@ GPIO_Handle_t GPIOB_Handle, GPIOD_Handle;
 SPI_Handle_t SPI2_Handle;
 EXTI_Handle_t EXTI_Handle;
 
-uint32_t count = 0;
 
-
+/**
+ * @brief Receive a null-terminated message from an SPI Slave when signaled by an EXTI6 falling edge on PD6
+ */
 int main(void)
 {
     Configure_GPIOB_for_SPI2();
     Configure_GPIOD_for_Interrupt();
-
     Configure_SPI2();
     Configure_SPI2_for_Interrupt();
 
-    SPI_SSOEConfig(SPI2, ENABLE);
+    // Drive NSS automatically via hardware while SPE = 1
+    SPI_SSOEConfig(SPI2, SET);
 
     while (1)
     {
@@ -47,45 +54,53 @@ int main(void)
         count = 0;
         data_available = 0;
 
+        // Wait until Slave pulls PD6 LOW to signal data readiness
         while (!data_available);
 
+        // Mask EXTI interrupt during active SPI reception
         NVIC_IRQ_InterruptConfig(IRQ_NO_EXTI9_5, DISABLE);
 
         SPI_PeripheralControl(SPI2, ENABLE);
 
+        // Read message byte-by-byte via SPI2 interrupt transfers until '\0' or MAX_LEN
         while (!stop_reception)
         {
-            SPI_ReceiveIT(&SPI2_Handle, (uint8_t *)(&read_byte), sizeof(read_byte));
-            while (SPI_FinalProcess(&SPI2_Handle) == SPI_FUNC_STATUS_BUSY);
+            SPI_ReceiveIT(&SPI2_Handle, (uint8_t *)&read_byte, sizeof(read_byte));
+            while (SPI_FinalProcess(&SPI2_Handle) != SPI_FUNC_STATUS_OK);
         }
 
         SPI_PeripheralControl(SPI2, DISABLE);
 
-        printf("Count interrupt trigger: %ld\n", count);
-        printf("Data length: %ld\n", data_len);
+        printf("Count interrupt trigger: %lu\n", (unsigned long)count);
+        printf("Data length: %lu\n", (unsigned long)data_len);
         printf("Receive data: %s\n", receive_data);
 
+        // Re-enable Slave data-ready EXTI line
         NVIC_IRQ_InterruptConfig(IRQ_NO_EXTI9_5, ENABLE);
     }
-
-    while (1);
 
     return 0;
 }
 
 
+/**
+ * @brief EXTI lines [9:5] ISR: clear pending flags and assert data_available
+ */
 void EXTI9_5_IRQHandler(void)
 {
-    for (uint8_t LineNumber = 5; LineNumber <= 9; LineNumber += 1)
+    for (uint8_t line = (uint8_t)EXTI_LINE_5; line <= (uint8_t)EXTI_LINE_9; line += 1)
     {
-        if (EXTI_GetPending(LineNumber))
-            EXTI_ClearPending(LineNumber);
+        if (EXTI_GetPending((EXTI_LineNumber_t)line))
+            EXTI_ClearPending((EXTI_LineNumber_t)line);
     }
 
     data_available = 1;
 }
 
 
+/**
+ * @brief SPI2 ISR forwarding to SPI driver interrupt handler
+ */
 void SPI2_IRQHandler(void)
 {
     SPI_IRQHandling(&SPI2_Handle);
@@ -93,6 +108,9 @@ void SPI2_IRQHandler(void)
 }
 
 
+/**
+ * @brief SPI event callback appending each received byte until null terminator or buffer limit
+ */
 void SPI_ApplicationEventCallBack(SPI_Handle_t *pSPI_Handle, SPI_AppEvent_t SPI_AppEventFlag)
 {
     (void)pSPI_Handle;
@@ -101,10 +119,8 @@ void SPI_ApplicationEventCallBack(SPI_Handle_t *pSPI_Handle, SPI_AppEvent_t SPI_
     {
         printf("Transmit data complete!\n");
     }
-    if (SPI_AppEventFlag == SPI_APP_EVENT_RX_COMPLETE)
+    else if (SPI_AppEventFlag == SPI_APP_EVENT_RX_COMPLETE)
     {
-        printf("Receive data complete!\n");
-
         receive_data[data_len++] = read_byte;
         if (read_byte == '\0' || data_len == MAX_LEN)
         {
@@ -115,11 +131,14 @@ void SPI_ApplicationEventCallBack(SPI_Handle_t *pSPI_Handle, SPI_AppEvent_t SPI_
     else if (SPI_AppEventFlag == SPI_APP_EVENT_ERROR_OVR)
     {
         printf("OVR ERROR\n");
-        exit(0);
+        while (1);
     }
 }
 
 
+/**
+ * @brief Configure PB12 (NSS), PB13 (SCK), PB14 (MISO), and PB15 (MOSI) as AF5 for SPI2
+ */
 void Configure_GPIOB_for_SPI2(void)
 {
     memset(&GPIOB_Handle, 0, sizeof(GPIOB_Handle));
@@ -131,24 +150,27 @@ void Configure_GPIOB_for_SPI2(void)
     GPIOB_Handle.GPIO_PinConfig.GPIO_PinOutputType = GPIO_PIN_OTYPE_PUSHPULL;
     GPIOB_Handle.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_NOPULL;
 
-    // NSS pin
+    // PB12 -> SPI2_NSS
     GPIOB_Handle.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_12;
     GPIO_Init(&GPIOB_Handle);
 
-    // SCK pin
+    // PB13 -> SPI2_SCK
     GPIOB_Handle.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_13;
     GPIO_Init(&GPIOB_Handle);
 
-    // MISO pin
+    // PB14 -> SPI2_MISO
     GPIOB_Handle.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_14;
     GPIO_Init(&GPIOB_Handle);
 
-    // MOSI pin
+    // PB15 -> SPI2_MOSI
     GPIOB_Handle.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_15;
     GPIO_Init(&GPIOB_Handle);
 }
 
 
+/**
+ * @brief Configure PD6 as pulled-up input routed to EXTI6 falling-edge interrupt
+ */
 void Configure_GPIOD_for_Interrupt(void)
 {
     memset(&GPIOD_Handle, 0, sizeof(GPIOD_Handle));
@@ -168,20 +190,22 @@ void Configure_GPIOD_for_Interrupt(void)
 
     EXTI_Init(&EXTI_Handle);
 
-    NVIC_IRQ_InterruptConfig(IRQ_NO_EXTI9_5, ENABLE);
     NVIC_IRQ_PriorityConfig(IRQ_NO_EXTI9_5, NVIC_IRQ_PRIORITY_0);
+    NVIC_IRQ_InterruptConfig(IRQ_NO_EXTI9_5, ENABLE);
 }
 
 
+/**
+ * @brief Initialize SPI2 as 8-bit Full-Duplex Master (2 MHz SCLK, Mode 0, hardware NSS)
+ */
 void Configure_SPI2(void)
 {
     memset(&SPI2_Handle, 0, sizeof(SPI2_Handle));
 
     SPI2_Handle.pSPIx = SPI2;
-
     SPI2_Handle.SPI_Config.SPI_DeviceMode = SPI_DEVICE_MODE_MASTER;
     SPI2_Handle.SPI_Config.SPI_BusConfig = SPI_BUSCONFIG_FULL_DUPLEX;
-    SPI2_Handle.SPI_Config.SPI_SCLKSpeed = SPI_SCLK_SPEED_DIV_8; // 2 Mhz
+    SPI2_Handle.SPI_Config.SPI_SCLKSpeed = SPI_SCLK_SPEED_DIV_8; // PCLK1 / 8 = 2 MHz
     SPI2_Handle.SPI_Config.SPI_CPHA = SPI_CPHA_FIRST_CLK;
     SPI2_Handle.SPI_Config.SPI_CPOL = SPI_CPOL_LOW;
     SPI2_Handle.SPI_Config.SPI_DFF = SPI_DFF_8BITS;
@@ -191,8 +215,11 @@ void Configure_SPI2(void)
 }
 
 
+/**
+ * @brief Enable SPI2 IRQ line in NVIC with priority 1
+ */
 void Configure_SPI2_for_Interrupt(void)
 {
-    NVIC_IRQ_InterruptConfig(IRQ_NO_SPI2, ENABLE);
     NVIC_IRQ_PriorityConfig(IRQ_NO_SPI2, NVIC_IRQ_PRIORITY_1);
+    NVIC_IRQ_InterruptConfig(IRQ_NO_SPI2, ENABLE);
 }
