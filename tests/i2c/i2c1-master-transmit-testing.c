@@ -1,3 +1,10 @@
+/**
+ * File name: i2c1-master-transmit-testing.c
+ *
+ * Created on: 01/06/2026
+ * Author: Van Tung Dinh
+ */
+
 #include <stdint.h>
 #include "tiny-string.h"
 #include "stm32f407xx.h"
@@ -5,8 +12,8 @@
 #include "rcc-driver.h"
 #include "i2c-driver.h"
 
-#define MASTER_ADDR     (0x61)
-#define SLAVE_ADDR      (0x68)
+#define MASTER_ADDR     (0x61U)
+#define SLAVE_ADDR      (0x68U)
 
 void delay(void);
 void Configure_GPIOA_ButtonInit(void);
@@ -16,36 +23,35 @@ void Configure_I2C1(void);
 GPIO_Handle_t Button, I2C_Pin;
 I2C_Handle_t I2C1_Handle;
 
-// Data
+/* Test payloads sent back-to-back using repeated START conditions */
 uint8_t data1[] = "I'm a Robotics Engineer\n";
 uint8_t data2[] = "";
 uint8_t data3[] = "t";
 uint8_t data4[] = "?\n";
 
 
+/**
+ * @brief Transmit multiple buffers over I2C1 Master in blocking mode with repeated START on PA0 button press
+ */
 int main(void)
 {
-    // Configure button on board
     Configure_GPIOA_ButtonInit();
-
-    // Configure GPIO pin for I2C
     Configure_GPIOB_for_I2C1();
-
-    // Configure I2C
     Configure_I2C1();
 
-    // Send some data
     while (1)
     {
+        // Wait for onboard user button B1 (PA0) press and debounce
         while (GPIO_ReadFrom_InputPin(GPIOA, GPIO_PIN_0) == CLEAR);
         delay();
 
         I2C_PeripheralControl(I2C1, ENABLE);
 
-        I2C_MasterSendData(&I2C1_Handle, data1, sizeof(data1), 0x68, I2C_SR_ENABLE);
-        I2C_MasterSendData(&I2C1_Handle, data2, sizeof(data2), 0x68, I2C_SR_ENABLE);
-        I2C_MasterSendData(&I2C1_Handle, data3, sizeof(data3), 0x68, I2C_SR_ENABLE);
-        I2C_MasterSendData(&I2C1_Handle, data4, sizeof(data4), 0x68, I2C_SR_DISABLE);
+        // Chain 4 blocking Master transmissions using repeated START, releasing bus on final frame
+        I2C_MasterSendData(&I2C1_Handle, data1, sizeof(data1), SLAVE_ADDR, I2C_SR_ENABLE);
+        I2C_MasterSendData(&I2C1_Handle, data2, sizeof(data2), SLAVE_ADDR, I2C_SR_ENABLE);
+        I2C_MasterSendData(&I2C1_Handle, data3, sizeof(data3), SLAVE_ADDR, I2C_SR_ENABLE);
+        I2C_MasterSendData(&I2C1_Handle, data4, sizeof(data4), SLAVE_ADDR, I2C_SR_DISABLE);
 
         I2C_PeripheralControl(I2C1, DISABLE);
     }
@@ -54,12 +60,18 @@ int main(void)
 }
 
 
-void delay()
+/**
+ * @brief Simple software busy-wait delay for button debouncing
+ */
+void delay(void)
 {
-    for (uint32_t i = 0; i < 500000; i += 1);
+    for (volatile uint32_t i = 0; i < 500000; i += 1);
 }
 
 
+/**
+ * @brief Configure onboard user button B1 (PA0) as digital input
+ */
 void Configure_GPIOA_ButtonInit(void)
 {
     memset(&Button, 0, sizeof(Button));
@@ -67,14 +79,14 @@ void Configure_GPIOA_ButtonInit(void)
     Button.pGPIOx = GPIOA;
     Button.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_0;
     Button.GPIO_PinConfig.GPIO_PinMode = GPIO_PIN_MODE_INPUT;
+    Button.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_NOPULL;
 
     GPIO_Init(&Button);
 }
 
 
 /**
- * PB6 -> I2C1_SCL
- * PB7 -> I2C1_SDA
+ * @brief Configure PB6 (I2C1_SCL) and PB7 (I2C1_SDA) in Alternate Function 4 Open-Drain mode
  */
 void Configure_GPIOB_for_I2C1(void)
 {
@@ -87,14 +99,19 @@ void Configure_GPIOB_for_I2C1(void)
     I2C_Pin.GPIO_PinConfig.GPIO_PinOutputType = GPIO_PIN_OTYPE_OPENDRAIN;
     I2C_Pin.GPIO_PinConfig.GPIO_PinPuPdControl = GPIO_PIN_NOPULL;
 
+    // PB6 -> I2C1_SCL
     I2C_Pin.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_6;
     GPIO_Init(&I2C_Pin);
 
+    // PB7 -> I2C1_SDA
     I2C_Pin.GPIO_PinConfig.GPIO_PinNumber = GPIO_PIN_7;
     GPIO_Init(&I2C_Pin);
 }
 
 
+/**
+ * @brief Initialize I2C1 in Standard Mode (100 kHz) with 7-bit addressing and ACK enabled
+ */
 void Configure_I2C1(void)
 {
     memset(&I2C1_Handle, 0, sizeof(I2C1_Handle));
