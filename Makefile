@@ -45,7 +45,6 @@ CFLAGS += -Idrivers/$(MCU_FAMILY)/mcu/inc
 CFLAGS += -Ilibc/inc
 CFLAGS += -Iplatform/debug/inc
 CFLAGS += -Ibsp/inc
-CFLAGS += -Iapp/inc
 
 
 # Linker Flags
