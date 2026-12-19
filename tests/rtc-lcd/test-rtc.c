@@ -92,7 +92,7 @@ void SysTick_Handler()
 
     // Print current calendar date and formatted time (24H or 12H AM/PM)
     printf("Current date = %s/%02d/%02d/20%d\n", GET_DAY(get_date.day), get_date.date, get_date.month, get_date.year);
-    if (get_time.time_format == TIME_FORMAT_24HOUR)
+    if (get_time.time_format == TIME_FORMAT_24HOURS)
     {
         printf("Current time = %02d:%02d:%02d\n", get_time.hour, get_time.minute, get_time.second);
     }

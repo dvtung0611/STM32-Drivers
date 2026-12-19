@@ -60,21 +60,21 @@ int main()
     // Initialize HD44780 16x2 LCD over PCF8574 I2C expander
     LCD_Init();
     
-    // Configure initial calendar date: Friday, 18/12/2026
-    rtc_date.day = FRIDAY;
-    rtc_date.date = 18;
+    // Configure initial calendar date: Saturday, 19/12/2026
+    rtc_date.day = SATURDAY;
+    rtc_date.date = 19;
     rtc_date.month = 12;
     rtc_date.year = 26;
 
-    // Configure initial time: 02:20:00 AM (12-hour AM format)
+    // Configure initial time: 17:30:00 (24-hour format)
     rtc_time.second = 0;
-    rtc_time.minute = 20;
-    rtc_time.hour = 2;
-    rtc_time.time_format = TIME_FORMAT_12HOURS_AM;
+    rtc_time.minute = 30;
+    rtc_time.hour = 17;
+    rtc_time.time_format = TIME_FORMAT_24HOURS;
 
-    // Write initial date and time into DS1307 registers
-    DS1307_SetDate(&rtc_date);
-    DS1307_SetTime(&rtc_time);
+    // Uncomment once to program initial date and time into DS1307 registers
+    // DS1307_SetDate(&rtc_date);
+    // DS1307_SetTime(&rtc_time);
 
     // Trigger SysTick_Handler every 1 second (1 Hz) after I2C devices are configured
     init_systick_timer(1);

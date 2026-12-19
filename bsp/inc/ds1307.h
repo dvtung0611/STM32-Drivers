@@ -50,7 +50,7 @@
  */
 #define TIME_FORMAT_12HOURS_AM      0       /*!< 12-hour clock format, AM period (Bit 6 = 1, Bit 5 = 0) */
 #define TIME_FORMAT_12HOURS_PM      1       /*!< 12-hour clock format, PM period (Bit 6 = 1, Bit 5 = 1) */
-#define TIME_FORMAT_24HOUR          2       /*!< 24-hour clock format (Bit 6 = 0) */
+#define TIME_FORMAT_24HOURS         2       /*!< 24-hour clock format (Bit 6 = 0) */
 
 
 /**

@@ -63,7 +63,7 @@ void DS1307_SetTime(RTC_Time_t *pRTC_Time)
         minute = Operator_Number_to_BCD(minute);
 
     // Encode hours in BCD along with bit 6 (12/24 mode select) and bit 5 (AM/PM indicator)
-    if (pRTC_Time->time_format == TIME_FORMAT_24HOUR)
+    if (pRTC_Time->time_format == TIME_FORMAT_24HOURS)
     {
         if (hour <= 23)
         {
@@ -113,7 +113,7 @@ void DS1307_GetTime(RTC_Time_t *pRTC_Time)
     if (READ_BIT(hour, 6) == 0)
     {
         // Time format 24H
-        pRTC_Time->time_format = TIME_FORMAT_24HOUR;
+        pRTC_Time->time_format = TIME_FORMAT_24HOURS;
     }
     else
     {
